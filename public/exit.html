@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AutoGate — Exit Gate Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* Exit Gate — accent override to blue-amber */
+    :root { --accent: #8fb8ff; --accent-dim: #1a2840; }
+    .gate-mode-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--red-dim); border: 1px solid #8fb8ff;
+      color: #8fb8ff; border-radius: 20px; padding: 5px 14px;
+      font-family: 'Share Tech Mono', monospace; font-size: 11px; letter-spacing: 2px;
+    }
+    .gate-mode-badge .dot-pulse {
+      width: 7px; height: 7px; border-radius: 50%; background: #8fb8ff;
+      animation: pulseBlue 1s ease-in-out infinite;
+    }
+    @keyframes pulseBlue {
+      0%, 100% { box-shadow: 0 0 6px #8fb8ff; } 50% { box-shadow: 0 0 14px #8fb8ff; }
+    }
+    .server-badge {
+      font-family: 'Share Tech Mono', monospace; font-size: 10.5px;
+      border: 1px solid var(--line); color: var(--text-dim);
+      padding: 4px 10px; border-radius: 20px; letter-spacing: 1px;
+    }
+    .server-badge.connected { color: var(--green); border-color: var(--green-dim); }
+    .server-badge.disconnected { color: var(--red); border-color: var(--red-dim); }
+
+    /* Exit receipt special amount row */
+    .fare-summary {
+      margin-top: 14px; padding: 14px 16px; border-radius: 10px;
+      background: linear-gradient(135deg, #0d1a0f, #0a1220);
+      border: 1px solid var(--green-dim);
+    }
+    .fare-summary .fare-label { font-size: 11px; text-transform: uppercase;
+      letter-spacing: 1.5px; color: var(--text-dim); font-family: 'Share Tech Mono', monospace; }
+    .fare-summary .fare-amount { font-family: 'VT323', monospace; font-size: 48px;
+      color: var(--green); line-height: 1; text-shadow: 0 0 14px rgba(58,219,118,.5); }
+    .fare-summary .fare-sub { font-size: 11px; color: var(--text-dim);
+      font-family: 'Share Tech Mono', monospace; margin-top: 4px; }
+
+    .parked-list { margin-top: 14px; }
+    .parked-list h3 { font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px;
+      color: var(--text-dim); margin: 0 0 10px; font-family: 'Share Tech Mono', monospace; }
+    .parked-item { display: flex; justify-content: space-between; align-items: center;
+      padding: 7px 10px; border-radius: 8px; background: var(--panel-2);
+      border: 1px solid var(--line); margin-bottom: 6px; font-family: 'Share Tech Mono', monospace; font-size: 12px;
+      cursor: pointer; transition: border-color .15s; }
+    .parked-item:hover { border-color: var(--amber); }
+    .parked-item .plate-txt { color: var(--amber); letter-spacing: 2px; }
+    .parked-item .time-txt { color: var(--text-dim); font-size: 10.5px; }
+    .empty-parked { color: var(--text-dim); font-size: 12px; text-align: center; padding: 20px 0; }
+
+    /* VIP Bypass Overlay */
+    #vipOverlay {
+      position: absolute; inset: 0; z-index: 20;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(0, 255, 100, 0.18);
+      border: 2px solid #3ADB76;
+      border-radius: 12px;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    #vipOverlay.visible { opacity: 1; }
+    #vipOverlay .vip-icon { font-size: 52px; line-height: 1; }
+    #vipOverlay .vip-title {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 22px; color: #3ADB76;
+      letter-spacing: 4px; margin-top: 10px;
+      text-shadow: 0 0 18px rgba(58,219,118,.9);
+    }
+    #vipOverlay .vip-name {
+      font-family: 'Inter', sans-serif;
+      font-size: 14px; color: #fff;
+      margin-top: 6px; letter-spacing: 1px;
+    }
+    #vipOverlay .vip-role {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px; color: #3ADB76;
+      letter-spacing: 2px; margin-top: 4px; opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+<div class="toast-stack" id="toastStack"></div>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark" style="color:#8fb8ff;">↑</div>
+      <div>
+        <h1>AUTOGATE // EXIT GATE</h1>
+        <div class="sub">Vehicle exit detection — fare calculated against entry record on central server</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div class="gate-mode-badge"><span class="dot-pulse"></span>EXIT TERMINAL</div>
+      <div class="badge" id="clock">--:--:--</div>
+      <div class="server-badge disconnected" id="serverBadge">⚡ SERVER: --</div>
+    </div>
+  </header>
+
+  <!-- Live Statistics -->
+  <div class="stats">
+    <div class="stat parked"><div class="label">Currently Parked</div><div class="value" id="statParked">0</div></div>
+    <div class="stat entries"><div class="label">Entries Today</div><div class="value" id="statEntries">0</div></div>
+    <div class="stat exits"><div class="label">Exits Today</div><div class="value" id="statExits">0</div></div>
+    <div class="stat revenue"><div class="label">Revenue Today</div><div class="value" id="statRevenue">₹0</div></div>
+  </div>
+
+  <div class="grid">
+    <!-- LEFT: Camera + HUD -->
+    <div class="panel">
+      <h2><span id="panelTitle">Exit Gate — Live Camera</span></h2>
+      <div class="scene" id="scene">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="cam-off" id="camOff">
+          <span>📷 Camera not started</span>
+          <button class="btn-primary" id="startCam">Start Exit Camera</button>
+        </div>
+        <div class="guide-wrap" id="guideWrap">
+          <div class="detect-box" id="detectBox">
+            <div class="tag" id="detectTag">SEARCHING…</div>
+            <div class="corner tl"></div><div class="corner tr"></div>
+            <div class="corner bl"></div><div class="corner br"></div>
+          </div>
+        </div>
+        <!-- VIP QR bypass overlay -->
+        <div id="vipOverlay">
+          <div class="vip-icon">✅</div>
+          <div class="vip-title">VIP EXIT GRANTED</div>
+          <div class="vip-name" id="vipName"></div>
+          <div class="vip-role" id="vipRole"></div>
+        </div>
+        <div class="barrier-zone">
+          <div class="post"></div>
+          <div class="lamp" id="lampRed"></div>
+          <div class="arm" id="arm"></div>
+        </div>
+      </div>
+
+      <div class="scan-status">
+        <span class="dot" id="scanDot"></span>
+        <span id="scanStatusText">Camera off</span>
+      </div>
+
+      <div class="controls">
+        <button class="btn-ghost" id="pauseBtn" disabled>⏸ Pause Auto-Scan</button>
+        <button class="btn-ghost" id="manualBtn" disabled>✏️ Manual Exit</button>
+        <button class="btn-ghost" id="stopCam" disabled>Stop Camera</button>
+      </div>
+
+      <div class="led">
+        <div class="status" id="ledStatus">STANDING BY</div>
+        <div class="plate" id="ledPlate">— — — — —</div>
+        <div class="meta" id="ledMeta">&nbsp;</div>
+        <div class="confidence-bar"><div class="confidence-bar-fill" id="confBarFill"></div></div>
+      </div>
+
+      <div class="confirm-row" id="confirmRow">
+        <input id="plateInput" maxlength="14" placeholder="TYPE PLATE NUMBER" />
+        <button class="btn-primary" id="confirmBtn">Log Exit</button>
+      </div>
+    </div>
+
+    <!-- RIGHT: Exit Receipt + Parked List -->
+    <div class="panel">
+      <h2 id="ticketTitle">Exit Receipt</h2>
+      <div id="ticketBox">
+        <div class="empty-ticket">Start the camera — scan a vehicle plate to calculate parking duration and fare.</div>
+      </div>
+      <div class="parked-list">
+        <h3>Vehicles Awaiting Exit</h3>
+        <div id="parkedList"><div class="empty-parked">No vehicles parked yet.</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="text-align:center;margin-top:16px;">
+    <a href="/" style="color:var(--text-dim);font-size:12px;font-family:'Share Tech Mono',monospace;letter-spacing:1px;text-decoration:none;">← Central Dashboard</a>
+    &nbsp;&nbsp;|&nbsp;&nbsp;
+    <a href="/entry" style="color:var(--text-dim);font-size:12px;font-family:'Share Tech Mono',monospace;letter-spacing:1px;text-decoration:none;">Entry Gate →</a>
+  </div>
+
+  <footer>AutoGate Exit Terminal — Entry records are fetched from the central server over your local network.</footer>
+</div>
+
+
+<script src="exit.js"></script>
+</body>
+</html>

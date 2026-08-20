@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AutoGate — Central Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=VT323&family=Share Tech Mono&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .gate-links { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 22px; }
+    .gate-card {
+      border-radius: 14px; padding: 22px 24px; border: 1px solid var(--line);
+      text-decoration: none; display: flex; flex-direction: column; gap: 10px;
+      transition: border-color .2s, transform .15s; position: relative; overflow: hidden;
+    }
+    .gate-card:hover { transform: translateY(-2px); }
+    .gate-card.entry { background: linear-gradient(135deg, #0d1f14, #0a1610); border-color: var(--green-dim); }
+    .gate-card.entry:hover { border-color: var(--green); }
+    .gate-card.exit  { background: linear-gradient(135deg, #0d1525, #0a1020); border-color: #1a2840; }
+    .gate-card.exit:hover  { border-color: #8fb8ff; }
+    .gate-card .gate-icon { font-size: 32px; }
+    .gate-card .gate-name {
+      font-family: 'Share Tech Mono', monospace; font-size: 16px; letter-spacing: 2px; font-weight: 700;
+    }
+    .gate-card.entry .gate-name { color: var(--green); }
+    .gate-card.exit  .gate-name { color: #8fb8ff; }
+    .gate-card .gate-url {
+      font-family: 'Share Tech Mono', monospace; font-size: 10.5px; color: var(--text-dim);
+      letter-spacing: .5px; word-break: break-all;
+    }
+    .gate-card .gate-desc { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+    .gate-card .open-btn {
+      margin-top: 6px; align-self: flex-start;
+      background: transparent; border: 1px solid currentColor; border-radius: 6px;
+      padding: 6px 14px; font-size: 12px; font-family: 'Share Tech Mono', monospace;
+      letter-spacing: 1px; cursor: pointer; transition: .15s;
+    }
+    .gate-card.entry .open-btn { color: var(--green); }
+    .gate-card.exit  .open-btn { color: #8fb8ff; }
+    .gate-card.entry .open-btn:hover { background: var(--green-dim); }
+    .gate-card.exit  .open-btn:hover { background: #1a2840; }
+
+    .server-status-bar {
+      display: flex; align-items: center; gap: 14px; padding: 12px 18px;
+      background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+      margin-bottom: 22px; flex-wrap: wrap; font-family: 'Share Tech Mono', monospace; font-size: 11px;
+      letter-spacing: 1px;
+    }
+    .server-status-bar .sst-label { color: var(--text-dim); }
+    .server-status-bar .sst-value { color: var(--amber); }
+    .server-status-bar .sst-sep { color: var(--line); }
+
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block;
+      animation: pulseGreen 1s ease-in-out infinite; margin-right: 6px; }
+
+    @media(max-width:600px) { .gate-links { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="toast-stack" id="toastStack"></div>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark">⛊</div>
+      <div>
+        <h1>AUTOGATE // CENTRAL MONITOR</h1>
+        <div class="sub">Live parking overview — entry & exit gate terminals — full gate log</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div class="badge" id="clock">--:--:--</div>
+      <span class="live-dot"></span>
+      <span id="serverStatus" style="font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--green);letter-spacing:1px;">LIVE</span>
+    </div>
+  </header>
+
+  <!-- Server Info Bar -->
+  <div class="server-status-bar">
+    <span class="sst-label">SERVER URL</span>
+    <span class="sst-value" id="serverUrl">—</span>
+    <span class="sst-sep">|</span>
+    <span class="sst-label">ENTRY GATE</span>
+    <span class="sst-value" id="entryUrl">—</span>
+    <span class="sst-sep">|</span>
+    <span class="sst-label">EXIT GATE</span>
+    <span class="sst-value" id="exitUrl">—</span>
+  </div>
+
+  <!-- Gate Launch Cards -->
+  <div class="gate-links">
+    <a class="gate-card entry" id="entryGateLink" href="http://127.0.0.1:3000/entry" target="_blank">
+      <div class="gate-icon">↓</div>
+      <div class="gate-name">ENTRY GATE TERMINAL</div>
+      <div class="gate-url" id="entryUrlCard">http://127.0.0.1:3000/entry</div>
+      <div class="gate-desc">Laptop 1 — Start entry camera, scan incoming vehicles, log entry time to server.</div>
+      <button class="open-btn" id="entryOpenBtn">OPEN TERMINAL →</button>
+    </a>
+    <a class="gate-card exit" id="exitGateLink" href="http://127.0.0.1:3000/exit" target="_blank">
+      <div class="gate-icon">↑</div>
+      <div class="gate-name">EXIT GATE TERMINAL</div>
+      <div class="gate-url" id="exitUrlCard">http://127.0.0.1:3000/exit</div>
+      <div class="gate-desc">Laptop 2 — Start exit camera, scan departing vehicles, fetch fare from server.</div>
+      <button class="open-btn" style="color:#8fb8ff;" id="exitOpenBtn">OPEN TERMINAL →</button>
+    </a>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat parked"><div class="label">Currently Parked</div><div class="value" id="statParked">0</div></div>
+    <div class="stat entries"><div class="label">Entries Today</div><div class="value" id="statEntries">0</div></div>
+    <div class="stat exits"><div class="label">Exits Today</div><div class="value" id="statExits">0</div></div>
+    <div class="stat revenue"><div class="label">Revenue Today</div><div class="value" id="statRevenue">₹0</div></div>
+  </div>
+
+  <!-- Gate Log -->
+  <div class="panel history-panel">
+    <div class="toolbar">
+      <h2>Live Gate Log</h2>
+      <button class="btn-ghost" id="exportBtn">⬇ Export CSV</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Plate</th>
+          <th>Entry Time</th>
+          <th>Exit Time</th>
+          <th>Duration</th>
+          <th>Fare</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="historyBody">
+        <tr class="empty-row"><td colspan="6">No vehicles logged yet.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>AutoGate Central Monitor — Real-time via Server-Sent Events. Data persisted in <strong>Supabase</strong> (gate_log table).</footer>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+
+  // Clock
+  function tickClock() { $('clock').textContent = new Date().toLocaleTimeString(); }
+  setInterval(tickClock, 1000); tickClock();
+
+  // Camera terminals must use 127.0.0.1 — browsers block getUserMedia on http://LAN-IP.
+  const port = window.location.port || '3000';
+  const localBase = `http://127.0.0.1:${port}`;
+  $('serverUrl').textContent = localBase + '/';
+  $('entryUrl').textContent = localBase + '/entry';
+  $('exitUrl').textContent  = localBase + '/exit';
+  $('entryUrlCard').textContent = localBase + '/entry';
+  $('exitUrlCard').textContent  = localBase + '/exit';
+  $('entryGateLink').href = localBase + '/entry';
+  $('exitGateLink').href = localBase + '/exit';
+  $('entryOpenBtn').onclick = e => { e.preventDefault(); window.open(localBase + '/entry', '_blank'); };
+  $('exitOpenBtn').onclick = e => { e.preventDefault(); window.open(localBase + '/exit', '_blank'); };
+
+  // Toasts
+  function showToast(type, title, body) {
+    const el = document.createElement('div');
+    el.className = 'toast ' + type;
+    el.innerHTML = `<div class="t-title">${title}</div><div class="t-body">${body}</div>`;
+    $('toastStack').appendChild(el);
+    setTimeout(() => { el.classList.add('leaving'); setTimeout(() => el.remove(), 280); }, 4000);
+  }
+
+  // Stats
+  function bump(el) { el.parentElement.classList.remove('bump'); void el.parentElement.offsetWidth; el.parentElement.classList.add('bump'); }
+  function applyStats(stats) {
+    if (!stats) return;
+    const sP = $('statParked'), sE = $('statEntries'), sX = $('statExits');
+    if (sP.textContent != stats.parked) bump(sP);
+    if (sE.textContent != stats.entries) bump(sE);
+    if (sX.textContent != stats.exits) bump(sX);
+    sP.textContent = stats.parked;
+    sE.textContent = stats.entries;
+    sX.textContent = stats.exits;
+    $('statRevenue').textContent = '₹' + (stats.revenue || 0);
+  }
+
+  // History table
+  function fmtTime(d) { return d ? new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'; }
+  function fmtDur(mins) { if (!mins) return '—'; const h = Math.floor(mins/60), m = mins%60; return (h>0?h+'h ':'') + m + 'm'; }
+
+  function renderHistory(records) {
+    const body = $('historyBody');
+    if (!records || records.length === 0) {
+      body.innerHTML = '<tr class="empty-row"><td colspan="6">No vehicles logged yet.</td></tr>';
+      return;
+    }
+    body.innerHTML = records.slice().reverse().map((r, i) => {
+      const dur = r.exitTime && r.entryTime
+        ? fmtDur(Math.max(1, Math.round((new Date(r.exitTime) - new Date(r.entryTime)) / 60000)))
+        : '—';
+      const fare = r.fare !== null && r.fare !== undefined ? '₹' + r.fare : '—';
+      const pill = r.status === 'parked'
+        ? '<span class="pill parked">PARKED</span>'
+        : '<span class="pill exited">EXITED</span>';
+      return `<tr${i === 0 ? ' class="row-new"' : ''}>
+        <td>${r.plate}</td>
+        <td>${fmtTime(r.entryTime)}</td>
+        <td>${fmtTime(r.exitTime)}</td>
+        <td>${dur}</td>
+        <td>${fare}</td>
+        <td>${pill}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Fetch & render records
+  async function refreshRecords() {
+    try {
+      const res = await fetch('/api/records');
+      const data = await res.json();
+      renderHistory(data);
+    } catch (_) {}
+  }
+
+  // SSE
+  function connectSSE() {
+    const es = new EventSource('/api/events');
+    es.onopen = () => { $('serverStatus').textContent = 'LIVE'; };
+    es.addEventListener('stats', e => { try { applyStats(JSON.parse(e.data)); } catch (_) {} });
+    es.addEventListener('entry', e => {
+      try {
+        const d = JSON.parse(e.data);
+        applyStats(d.stats);
+        refreshRecords();
+        showToast('entry', 'Vehicle entered', `${d.record.plate} logged at ${fmtTime(d.record.entryTime)}.`);
+      } catch (_) {}
+    });
+    es.addEventListener('exit', e => {
+      try {
+        const d = JSON.parse(e.data);
+        applyStats(d.stats);
+        refreshRecords();
+        showToast('exit', 'Vehicle exited', `${d.record.plate} — ${d.record.durationLabel} · ₹${d.record.fare}`);
+      } catch (_) {}
+    });
+    es.onerror = () => {
+      $('serverStatus').textContent = 'OFFLINE';
+      es.close();
+      setTimeout(connectSSE, 3000);
+    };
+  }
+  connectSSE();
+
+  // Initial data load
+  (async () => {
+    try {
+      const [statsRes, recRes] = await Promise.all([fetch('/api/status'), fetch('/api/records')]);
+      applyStats(await statsRes.json());
+      renderHistory(await recRes.json());
+    } catch (_) {}
+  })();
+
+  // CSV export
+  $('exportBtn').onclick = () => { window.location.href = '/api/export'; };
+})();
+</script>
+</body>
+</html>
